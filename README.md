@@ -251,7 +251,19 @@ asserts every state and multiplier is identical.
 
 ## Cost, and the 33× spread
 
-X moved to pay-per-use. The two feeds worth using are not close:
+[TwitterAPI.io shut down on 2026-12-19](https://twitterapi.io/). When search
+returns HTTP 410 with `service_discontinued`, the collector exits with code 69.
+The updated systemd unit leaves it stopped. Reinstall the unit and run
+`systemctl daemon-reload` to pick up that change.
+
+The collector never switches feeds automatically. To use the existing official
+X client, review current X prices and `daily_budget_usd` first. Clear the old
+key from the environment and config, set `provider = "x"` under `[x]`, and
+supply a separate X bearer token in `TRACE_X_BEARER`. With a populated watchlist,
+run `python -m trace.collector --dry-run --refresh-min 0` to check the
+estimate before restarting. Use the same `--config` path as the service.
+
+The original cost comparison is historical:
 
 | feed | per 1 000 posts read |
 |---|---|

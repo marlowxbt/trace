@@ -38,6 +38,8 @@ ExecStart=/opt/trace/venv/bin/python -m trace.collector \
 # stops costing money and quietly stops being right.
 Restart=always
 RestartSec=20
+# Polling a discontinued feed needs an operator to change the configuration.
+RestartPreventExitStatus=69
 
 # It writes one sqlite file. Everything else on the disk is off limits.
 NoNewPrivileges=yes

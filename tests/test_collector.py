@@ -13,6 +13,9 @@ against twitterapi.io.
 """
 
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+from unittest.mock import patch
 from datetime import datetime, timezone
 
 from trace import collector as c
@@ -475,6 +478,36 @@ class TestSchedule(unittest.TestCase):
 # --- failures ---------------------------------------------------------------
 
 class TestFailures(unittest.TestCase):
+    def test_shutdown_stops_the_watchlist_before_rating_or_advancing(self):
+        cn = conn()
+        watch(cn, A1, "WIF")
+        watch(cn, A2, "BONK")
+        f = Fake(body(["9"], cursor="more"), (410, {}, {"code": "service_discontinued"}))
+        err = StringIO()
+        with (patch.object(c._db, "connect", return_value=cn),
+              patch.object(c._config, "load", return_value=cfg()),
+              patch.object(c, "api_key", return_value=KEY),
+              patch.object(twitterapi, "requests_transport", f),
+              patch.object(c, "rate_tokens", return_value=[]) as rate,
+              redirect_stdout(StringIO()), redirect_stderr(err)):
+            self.assertEqual(c.main(["--once", "--refresh-min", "0"]), 69)
+        self.assertIn("HTTP 410", err.getvalue())
+        rate.assert_not_called()
+        self.assertEqual(len(f.calls), 2)
+        self.assertEqual(cn.execute("SELECT COUNT(*) FROM reads").fetchone()[0], 1)
+        self.assertEqual(cn.execute("SELECT COUNT(*) FROM posts").fetchone()[0], 1)
+        for address in (A1, A2):
+            self.assertEqual(c.read_cursor(cn, address), (None, 0))
+
+    def test_unrelated_gone_response_still_only_skips_one_token(self):
+        cn = conn()
+        watch(cn, A1, "WIF")
+        watch(cn, A2, "BONK")
+        cl = client((410, {}, {"code": "expired_cursor"}), body([]))
+        result = c.run_once(cn, cl, cfg(), now=T0)
+        self.assertIn("HTTP 410", result.polls[0].error)
+        self.assertIsNone(result.polls[1].error)
+
     def test_bad_key_raises_and_is_not_retried(self):
         f = Fake((401, {}, {"msg": "invalid api key"}))
         with self.assertRaises(feed.AuthError):
