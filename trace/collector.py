@@ -373,7 +373,7 @@ def run_once(conn: sqlite3.Connection, provider, cfg,
         except _feed.RateLimited as e:
             out.stopped = f"rate limited, resets in {e.wait_s}s"
             break
-        except _feed.AuthError:
+        except (_feed.AuthError, twitterapi.ServiceDiscontinued):
             raise
         except _feed.FeedError as e:
             out.polls.append(PollResult(address=r["address"], query="", error=str(e)))
@@ -652,6 +652,14 @@ def _fmt_round(res: RoundResult) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    try:
+        return _main(argv)
+    except twitterapi.ServiceDiscontinued as e:
+        print(e, file=sys.stderr)
+        return 69  # EX_UNAVAILABLE, also used by trace-collector.service
+
+
+def _main(argv: list[str] | None) -> int:
     ap = argparse.ArgumentParser(description="TRACE collector (stage 2)")
     ap.add_argument("--config", default=None)
     ap.add_argument("--provider", default=None, help='override: twitterapi.io | x')

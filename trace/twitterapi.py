@@ -50,6 +50,10 @@ CREDITS_PER_POST = 15
 MIN_CREDITS_PER_CALL = 15
 
 
+class ServiceDiscontinued(FeedError):
+    """The feed is gone for every token, regardless of the API key."""
+
+
 class Client:
     """One twitterapi.io key, one endpoint, counted requests."""
 
@@ -121,6 +125,11 @@ class Client:
 
             if status == 200:
                 return self._page(body or {}, status)
+            if (status == 410 and isinstance(body, Mapping)
+                    and body.get("code") == "service_discontinued"):
+                raise ServiceDiscontinued(
+                    "twitterapi.io search has shut down (HTTP 410). "
+                    "Stop polling and review the feed and budget in [x].")
             if status in (401, 403):
                 raise AuthError(f"HTTP {status}: {detail(body)}")
             if status == 402:
